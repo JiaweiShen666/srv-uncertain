@@ -1,0 +1,18 @@
+include "../../mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Combine-harness variant of specs/recurrence_globally.tessla.
+-- See specs/reset_poc/absence_after_q.tessla for the reset contract.
+--
+-- `once0f`'s window is 10 and the harness gap is 30, so the recurrence clock has already
+-- expired inside the gap; the pulse only has to clear the held verdict so the gap's `false`
+-- does not lead the next segment.
+in p: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+
+def verdict = merge(on(resetTrue, true), once0f(10, p))
+
+out verdict

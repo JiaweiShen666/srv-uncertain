@@ -1,0 +1,13 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded recurrence globally.
+in p: Events[Bool]
+
+def verdict = once0f(__UBOUND__, p)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

@@ -1,0 +1,116 @@
+{
+  "duration": 500,
+  "budget": 32,
+  "traces": 3,
+  "trials": 10,
+  "rows": [
+    {
+      "events": 186.7,
+      "eps": 0.09145129224652088,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "signal pure",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 284.7,
+      "eps": 0.02711640211640211,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "doubled",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 310.3,
+      "eps": 0.05692511597084161,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "condense 5",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 424.7,
+      "eps": 0.039165009940357855,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "condense 3",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 563.7,
+      "eps": 0.02014579191517562,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "condense 2",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 1008.0,
+      "eps": 0.01086812458581841,
+      "n_trials": 30,
+      "spec": "absence_after_q",
+      "encoding": "dense",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 178.7,
+      "eps": 0.12637508283631543,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "signal pure",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 271.7,
+      "eps": 0.01620370370370369,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "doubled",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 303.0,
+      "eps": 0.022664015904572565,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "condense 5",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 421.3,
+      "eps": 0.009012591119946985,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "condense 3",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 563.3,
+      "eps": 0.004307488402915856,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "condense 2",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    },
+    {
+      "events": 1008.0,
+      "eps": 0.0011265738899933874,
+      "n_trials": 30,
+      "spec": "absence_before_r",
+      "encoding": "dense",
+      "budget": 32,
+      "agrees_with_signal_pure": true
+    }
+  ]
+}

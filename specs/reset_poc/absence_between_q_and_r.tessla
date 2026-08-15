@@ -1,0 +1,28 @@
+import LTL
+
+-- Combine-harness variant of specs/absence_between_q_and_r.tessla.
+in p: Events[Bool]
+in q: Events[Bool]
+in r: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+def qTrue     = filter(q, q)
+def pFall     = filter(p, !p)
+
+def lastQT    = default(merge(on(resetTrue, -1), time(qTrue)), -1)
+def lastFallT = default(merge(on(resetTrue, -1), time(pFall)), -1)
+def qSeen     = lastQT >= 0
+
+def qMature    = delay(const(3, qTrue), merge(qTrue, resetTrue))
+def qExpire    = delay(const(10 - 3 + 1, qMature), merge(qMature, unitIf(resetTrue)))
+def windowLive = merge4(on(resetTrue, false), on(qMature, true),
+                             on(qExpire, false), false)
+def matureQT   = default(merge(on(resetTrue, -1), last(lastQT, qMature)), -1)
+
+def noPsince = !p && lastFallT <= matureQT
+def sinceLU  = windowLive && noPsince
+
+def verdict = merge(on(resetTrue, true), !(r && !q && qSeen) || sinceLU)
+
+out verdict

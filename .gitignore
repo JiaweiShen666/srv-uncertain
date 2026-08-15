@@ -1,0 +1,29 @@
+# --- IDE / Python ---
+.idea/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# --- Large generated data (reproducible, not versioned) ---
+traces/
+experiments/runs/
+experiments/runs_convergence/
+results/raw/
+
+# Experiment reports: the ones the thesis is written from are committed and stay
+# tracked; anything else a run drops here is a local re-run. `git add -f` to add one.
+experiments/results/
+experiments/results_budget/
+
+# --- Build artifacts and archives ---
+*.pdf
+*.zip
+*.log
+*_log.txt
+*.bak
+
+# --- Local scratch ---
+tmp_test/
+scratch_debug/

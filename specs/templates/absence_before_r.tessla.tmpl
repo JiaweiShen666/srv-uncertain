@@ -1,0 +1,16 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded absence before R.
+in p: Events[Bool]
+in r: Events[Bool]
+
+def beforeR = once0f(__UBOUND__, p)
+
+def verdict = !(r && beforeR)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

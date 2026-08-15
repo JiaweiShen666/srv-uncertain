@@ -1,0 +1,14 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded universality (always) after Q.
+in p: Events[Bool]
+in q: Events[Bool]
+
+def verdict = !once0f(10, q) || since(p, q)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

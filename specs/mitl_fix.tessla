@@ -1,0 +1,37 @@
+# Corrected `once0` / `historically0`: the stdlib versions drop violations because a stale
+# expiry timer is not cancelled when the input becomes true again.
+
+import MITL
+
+def once0f(x: Int, a: Events[Bool]): Events[Bool] =
+  {
+    def pa = pure(a)
+    merge3(
+      constIf(true, a),
+      on(delay(constIf(x, !pa), pa), false),
+      false)
+  }
+
+def historically0f(x: Int, a: Events[Bool]): Events[Bool] = !once0f(x, !a)
+
+
+def sinceInfinityF(x: Int, a: Events[Bool], b: Events[Bool]): Events[Bool] =
+  {
+    def firstA: Events[Bool] = merge(boolFilter(a), last(firstA, b) && b)
+    def start = unitIf(on(b, firstA))
+    merge3(constIf(false, !a), on(delay(on(start, x), merge(start, unitIf(!a))), true), false)
+  }
+
+def sinceInfinityFR(x: Int, a: Events[Bool], b: Events[Bool], rst: Events[Unit]): Events[Bool] =
+  {
+    def firstA: Events[Bool] = merge(boolFilter(a), last(firstA, b) && b)
+    def start = unitIf(on(b, firstA))
+    merge4(const(false, rst),
+           constIf(false, !a),
+           on(delay(on(start, x), merge3(start, unitIf(!a), rst)), true),
+           false)
+  }
+
+
+def sinceDense(a: Events[Bool], b: Events[Bool]): Events[Bool] =
+  merge3(constIf(true, a && b), constIf(false, !a), false)

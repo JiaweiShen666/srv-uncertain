@@ -1,0 +1,65 @@
+-- Perfect-abstraction monitor for bounded absence before R: [] ( R -> [][0,u] ~P ), u = 10.
+-- Hand-written over the two-stream form (`x` + `x_defined`), standard library only; returns the
+-- join of specs/perfect_abstraction/absence_before_r.tessla over every filling. Emits a three-valued
+-- `verdict` (true/false/unknown), so no `_defined` companion is needed.
+in p: Events[Bool]
+in p_defined: Events[Bool]
+in r: Events[Bool]
+in r_defined: Events[Bool]
+
+def u        = 10
+def infinity = 1000000
+
+-- ---- P: the known witnesses, and the stretch the hidden ones sit in -----------------------
+def pTrue     = filter(p, p)                -- the gap deletes p's events, so these are all real
+def lastTrueP = default(time(pTrue), -1000)
+
+def pKnown   = default(p_defined, true)
+def pUnknown = !pKnown
+def gapStart = default(time(filter(pUnknown, pUnknown)), infinity)
+def gapEnd   = if pUnknown then infinity
+               else default(time(filter(pKnown, pKnown)), 0)
+
+-- ---- the verdict at an event of R ---------------------------------------------------------
+-- Every operand ticks at `rTrue` alone, so the verdict changes exactly where the reference's does.
+def rTrue  = filter(r, r)
+def rFalse = filter(!r, !r)
+
+def checkTime    = time(rTrue)
+def lastTruePatR = default(last(lastTrueP, rTrue), -1000)
+def gapStartAtR  = default(last(gapStart,  rTrue), infinity)
+def gapEndAtR    = default(last(gapEnd,    rTrue), 0)
+
+def mustViolate = checkTime - lastTruePatR <= u
+def gapReaches  = gapStartAtR < checkTime && checkTime - u < gapEndAtR
+def mayViolate  = mustViolate || gapReaches
+
+def verdictAtR = merge(!mustViolate, const(true, rFalse))
+def definedAtR = merge(mustViolate || !mayViolate, const(true, rFalse))
+
+-- ---- while R itself is unknown --------------------------------------------------------------
+-- `r` always speaks again the instant `r_defined` does, so the gap is exactly `rUnknown`'s stretch.
+def rUnknown  = !default(r_defined, true)
+def rGapOpens = filter(rUnknown, rUnknown)
+def rGapStart = default(time(rGapOpens), -1000)
+
+def trueBeforeGap =
+  default(last(default(verdictAtR && definedAtR, true), rGapOpens), true)
+
+-- The last true P *strictly before* now (a true P at m puts the earliest violating R at m + 1):
+-- `lastTrueP` alone reports danger an instant early and misses ones arriving during the gap.
+def afterTrueP    = delay(const(1, pTrue), pTrue)
+def earlierTrueP  = default(time(afterTrueP) - 1, -1000)
+def gapMayViolate = earlierTrueP >= rGapStart - u
+
+-- ---- the answer -------------------------------------------------------------------------------
+-- Three words (true/false/unknown) on one stream; no `_defined` companion needed.
+def defined = if rUnknown then trueBeforeGap && !gapMayViolate
+              else default(definedAtR, true)
+def holds   = if rUnknown then true
+              else default(verdictAtR, true)
+
+def verdict: Events[String] =
+  if !defined then "unknown" else if holds then "true" else "false"
+
+out verdict

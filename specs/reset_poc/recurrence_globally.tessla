@@ -1,0 +1,13 @@
+include "../mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Combine-harness variant of specs/recurrence_globally.tessla.
+in p: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+
+def verdict = merge(on(resetTrue, true), once0f(10, p))
+
+out verdict

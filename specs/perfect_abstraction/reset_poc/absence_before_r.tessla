@@ -1,0 +1,33 @@
+import LTL
+
+-- Combine-harness variant of specs/perfect_abstraction/absence_before_r.tessla.
+-- See specs/reset_poc/absence_after_q.tessla for the reset contract.
+--
+-- No timer is held here, so nothing has to be cancelled at a segment boundary. Two things do
+-- carry across a pulse and are cleared. `lastPT`, the timestamp of the last true `P`, which
+-- would otherwise let a `P` in one segment discharge against an `R` in the next; restarting
+-- it at the pulse is what the `-1000` default does at the start of the trace, so the reset
+-- branch reproduces it. And the verdict itself, which fires only at `R` events and holds in
+-- between, so a violation at the end of one segment would be read as the opening verdict of
+-- the next.
+in p: Events[Bool]
+in r: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+
+def pTrue  = filter(p, p)
+def lastPT = merge3(const(-1000, resetTrue), time(pTrue), -1000)
+
+def rTrue  = filter(r, r)
+def rFalse = filter(!r, !r)
+
+def atRT      = time(rTrue)
+def lastPTatR = default(last(lastPT, rTrue), -1000)
+
+
+def viol = atRT - lastPTatR <= 10
+
+def verdict = merge4(on(resetTrue, true), const(true, rFalse), !viol, true)
+
+out verdict

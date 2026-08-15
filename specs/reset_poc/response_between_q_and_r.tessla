@@ -1,0 +1,28 @@
+include "../mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Combine-harness variant of specs/response_between_q_and_r.tessla.
+in p: Events[Bool]
+in q: Events[Bool]
+in s: Events[Bool]
+in r: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+def pTrue     = filter(p, p)
+def qTrue     = filter(q, q)
+
+def lastQT = default(merge(on(resetTrue, -1), time(qTrue)), -1)
+def qSeen  = lastQT >= 0
+
+def pMature   = delay(const(3, pTrue), merge(pTrue, resetTrue))
+def pExpire   = delay(const(10 - 3 + 1, pMature), merge(pMature, unitIf(resetTrue)))
+def pInWindow = merge4(on(resetTrue, false), on(pMature, true),
+                            on(pExpire, false), false)
+
+def inner = (!s || pInWindow) && !sinceInfinityFR(10, !s, p, unitIf(resetTrue))
+
+def verdict = merge(on(resetTrue, true), !(r && !q && qSeen) || sinceDense(inner, q))
+
+out verdict

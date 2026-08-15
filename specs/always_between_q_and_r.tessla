@@ -1,0 +1,28 @@
+import LTL
+
+-- Bounded universality (always) between Q and R.
+in p: Events[Bool]
+in q: Events[Bool]
+in r: Events[Bool]
+
+def qTrue     = filter(q, q)
+def lastQT    = default(time(qTrue), -1)
+def pRise     = filter(p, p)
+def lastRiseT = default(time(pRise), -1)
+
+def qSeen     = lastQT >= 0
+
+def qMature    = delay(const(3, qTrue), qTrue)
+def qExpire    = delay(const(10 - 3 + 1, qMature), qMature)
+def windowLive = merge3(on(qMature, true), on(qExpire, false), false)
+def matureQT   = default(last(lastQT, qMature), -1)
+
+def pSince  = p && lastRiseT <= matureQT
+def sinceLU = windowLive && pSince
+
+def verdict = !(r && !q && qSeen) || sinceLU
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

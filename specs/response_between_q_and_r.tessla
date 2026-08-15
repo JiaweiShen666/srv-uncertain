@@ -1,0 +1,27 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded response between Q and R.
+in p: Events[Bool]
+in q: Events[Bool]
+in s: Events[Bool]
+in r: Events[Bool]
+
+def pTrue  = filter(p, p)
+def qTrue  = filter(q, q)
+def lastQT = default(time(qTrue), -1)
+def qSeen  = lastQT >= 0
+
+def pMature   = delay(const(3, pTrue), pTrue)
+def pExpire   = delay(const(10 - 3 + 1, pMature), pMature)
+def pInWindow = merge3(on(pMature, true), on(pExpire, false), false)
+
+def inner = (!s || pInWindow) && !sinceInfinityF(10, !s, p)
+
+def verdict = !(r && !q && qSeen) || sinceDense(inner, q)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

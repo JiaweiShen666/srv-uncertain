@@ -1,0 +1,40 @@
+-- Perfect-abstraction monitor for bounded recurrence globally: [] ( <>[0,u] P ), u = 10.
+-- Hand-written over the two-stream form, standard library only; returns the join of the concrete
+-- reference over every filling. Globally scoped, so no input event triggers the verdict: the
+-- monitor generates its two change instants via `delay` (free here). `mustHold` = a known true P
+-- within [t-u,t]; `gapReaches` = the gap is still within [t-u,t]. Three cases, definite in two.
+in p: Events[Bool]
+in p_defined: Events[Bool]
+
+def u = 10
+
+def pKnown   = default(p_defined, true)
+def pUnknown = !pKnown
+
+-- ---- must: a known true P within the last u ------------------------------------------------
+-- The gap deletes P's events, so every remaining true event is one every filling agrees on.
+def knownTrueP = filter(p && pKnown, p && pKnown)
+def deadline   = delay(const(u + 1, knownTrueP), knownTrueP)
+def mustHold   = default(merge3(const(true, knownTrueP), const(false, deadline), false), false)
+
+-- ---- gapReaches: an instant of the gap is still within the last u ---------------------------
+-- A latch, true from the gap opening until u after it closes (inside the gap the instant is hidden).
+def gapOpens   = filter(pUnknown, pUnknown)
+-- `gapSeen` keeps the `p_defined = true` event at time 0 from being read as a gap closing.
+def gapSeen    = default(const(true, gapOpens), false)
+def closingNow = pKnown && gapSeen
+def gapCloses  = filter(closingNow, closingNow)
+def gapExpires = delay(const(u, gapCloses), gapCloses)
+def gapReaches = default(merge(const(true, gapOpens), const(false, gapExpires)), false)
+
+def mayHold = mustHold || gapReaches
+
+-- ---- the answer -------------------------------------------------------------------------------
+-- Definite when mustHold, or when no hidden instant can reach this far; the value is mustHold
+-- either way. Three words on one stream, no `_defined` companion needed.
+def defined = mustHold || !mayHold
+
+def verdict: Events[String] =
+  if !defined then "unknown" else if mustHold then "true" else "false"
+
+out verdict

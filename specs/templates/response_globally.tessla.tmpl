@@ -1,0 +1,23 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded response globally.
+in p: Events[Bool]
+in s: Events[Bool]
+
+def pTrue = filter(p, p)
+
+def pMature   = delay(const(__LBOUND__, pTrue), pTrue)
+def pExpire   = delay(const(__UBOUND__ - __LBOUND__ + 1, pMature), pMature)
+def pInWindow = merge3(on(pMature, true), on(pExpire, false), false)
+
+def c1 = !s || pInWindow
+def c2 = !sinceInfinityF(__UBOUND__, !s, p)
+
+def verdict = c1 && c2
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

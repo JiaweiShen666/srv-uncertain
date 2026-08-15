@@ -1,0 +1,35 @@
+# The paper's cost metric, ported to current TeSSLa syntax. Measures how ignorant a
+# stream is per instant: 0 = value known exactly, 1000 = nothing known (Top or a gap).
+
+include "core_ops.tessla"
+
+def ignoranceValue[A](a: Option[A]) :=
+  if isNone(a) then 1000 else 0
+
+def ignoranceInt(a: Option[Int]) := ignoranceValue(a)
+def ignoranceBool(a: Option[Bool]) := ignoranceValue(a)
+def ignoranceUnit(a: Option[Unit]) := ignoranceValue(a)
+
+# Map abstract elements to an ignorance value valid from that point on.
+def ignorance[A](a: EventsA[A], iv: (Option[A]) => Int) := {
+  def ticks := merge(const((), a.data), const((), a.defined))
+  def aa := merge(Some(a.data), const(None[Option[A]], filter(!a.defined, ticks)))
+  lift1(aa, (x: ValueA[A]) =>
+    if isUnknown(x) then Some(1000)
+    else if isBottom(x) then None[Int]
+    else Some(iv(getData(x)))
+  )
+}
+
+# Weight each ignorance value by how long it stays in effect.
+def weightIgnorance(i: Events[Int]) := last(i, i) * (time(i) - last(time(i), i))
+
+# Running sum of the weighted values, normalised by elapsed time.
+def sumNormalize(i: Events[Int]) := {
+  def s: Events[Int] := last(merge(s, 0), i) + i
+  s / time(i)
+}
+
+# Time-weighted, normalised ignorance of a single abstract stream.
+def normalizedIgnorance[A](a: EventsA[A], iv: (Option[A]) => Int) :=
+  sumNormalize(weightIgnorance(ignorance(a, iv)))

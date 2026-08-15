@@ -1,0 +1,29 @@
+import LTL
+
+-- Bounded absence between Q and R.
+in p: Events[Bool]
+in q: Events[Bool]
+in r: Events[Bool]
+
+def qTrue     = filter(q, q)
+def lastQT    = default(time(qTrue), -1)
+def pFall     = filter(p, !p)
+def lastFallT = default(time(pFall), -1)
+
+def qSeen = lastQT >= 0
+
+def qMature    = delay(const(__LBOUND__, qTrue), qTrue)
+def qExpire    = delay(const(__UBOUND__ - __LBOUND__ + 1, qMature), qMature)
+def windowLive = merge3(on(qMature, true), on(qExpire, false), false)
+def matureQT   = default(last(lastQT, qMature), -1)
+
+def noPsince = !p && lastFallT <= matureQT
+
+def sinceLU = windowLive && noPsince
+
+def verdict = !(r && !q && qSeen) || sinceLU
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

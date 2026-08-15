@@ -1,0 +1,557 @@
+import String
+
+type DomainA = Events[Bool]
+
+type EventsA[D] = {
+  data: Events[Option[D]],
+    # Some(d): concrete value d
+    # None: Top representing any value
+  defined: DomainA 
+}
+
+type Interval = {
+  min: Option[Int],
+  max: Option[Int]
+}
+
+def isInfinity(a: Option[Int]) := isNone(a)
+def isTrue(a: Option[Bool]) := isSome(a) && getSome(a)
+
+def Interval(_min: Option[Int], _max: Option[Int]) := {min = _min, max = _max}
+def IntervalSignal(_min: Events[Option[Int]], _max: Events[Option[Int]]) :=
+  slift(_min, _max, Interval)
+
+def Interval_toString(a: Option[Interval]) := {
+  def aa := extractInterval(a)
+  def min := if isNone(aa.min) then "-∞" else toString(getSome(aa.min))
+  def max := if isNone(aa.max) then "∞" else toString(getSome(aa.max))
+  concat(concat(min, ".."), max)
+}
+
+def toStringI(a: Events[Option[Interval]]) :=
+  lift1(a, (a: Option[Option[Interval]]) => Some(Interval_toString(getSome(a))))
+
+def sig[A](a: A) := const(a, ())
+def sigAT[A](a: A) := {data = sig(Some(a)), defined = sig(true)}
+def sigAI(a: Int) := {data = sig(Some(Interval(Some(a), Some(a)))), defined = sig(true)}
+
+def EventsA[D](_data: Events[Option[D]], _defined: DomainA) :=
+  {
+    data = merge(_data, nil[Option[D]]),
+    defined = merge(_defined, nil[Bool])
+  }
+
+def EventsAT[D](_data: Events[D], _defined: DomainA) :=
+  EventsA(Some(_data), _defined)
+
+def toIT(a: Int) := Some(Interval(Some(a), Some(a)))
+def toI(a: Option[Int]) := Some(Interval(a,a))
+
+def toAI(x: EventsA[Int]) := slift1A(x, (a: Option[Int]) => Some(Interval(a, a)))
+
+type ValueA[D] = Option[Option[Option[D]]]
+# None: We know there is no event = bottom
+def isBottom[D](d: ValueA[D]) := isNone(d)
+def Bottom[D] := None[Option[Option[D]]]
+# Some(None): We know nothing = smiley / gap
+def isUnknown[D](d: ValueA[D]) := isSome(d) && isNone(getSome(d))
+def Unknown[D] := Some(None[Option[D]])
+# Some(Some(None)): We know there is an event, but we do not know its value = top
+def isTop[D](d: ValueA[D]) := isSome(d) && isSome(getSome(d)) && isNone(getSome(getSome(d)))
+def Top[D] := Some(Some(None[D]))
+# Some(Some(Some(d))): We know there is an event with concrete value d
+def isConcrete[D](d: ValueA[D]) := isSome(d) && isSome(getSome(d)) && isSome(getSome(getSome(d)))
+def getConcrete[D](d: ValueA[D]) := getSome(getSome(getSome(d)))
+def Concrete[D](d: D) := Some(Some(Some(d)))
+def isData[D](d: ValueA[D]) := isSome(d) && isSome(getSome(d))
+def getData[D](d: ValueA[D]) := getSome(getSome(d))
+def Data[D](d: Option[D]) := Some(Some(d))
+
+def complement(a: DomainA) := !a
+
+def union(a: DomainA, b: DomainA) := a || b
+
+def intersection(a: DomainA, b: DomainA) := a && b
+
+def hadAnyEvent[T](x: Events[T]) := merge(const(true, x), false)
+
+def pure[T](x: Events[T]) := filter(merge(last(x,x) != x, true), x)
+
+def lastA[D,E](value: lazy EventsA[D], trigger: EventsA[E]) := {
+  def _data := last(
+    merge(
+      filter(hadAnyEvent(value.data) && !value.defined, const(None[D], value.defined)),
+      value.data
+    ),
+    trigger.data
+  )
+  
+  def valueGaps := filter(!value.defined, value.defined)
+  def triggerAfterAnyGaps := filter(hadAnyEvent(last(valueGaps, trigger.data)), trigger.data)
+  def additionalGap := merge(const(false, triggerAfterAnyGaps), true) || merge(const(true, last(value.data, trigger.data)), false)
+  def _defined := pure(intersection(trigger.defined, additionalGap))
+  
+  EventsA(_data, _defined)
+}
+
+def timeA[D](value: EventsA[D]) :=
+  EventsA(slift1(time(value.data), Some), value.defined)
+
+def timeAI[D](value: EventsA[D]) := {
+  def t := slift1(time(value.data), Some)
+  EventsA(slift1(IntervalSignal(t, t), Some), value.defined)
+}
+
+def lastTimeAI[D,E](value: EventsA[D], trigger: EventsA[E]) := {
+  def result := lastA(timeA(value), trigger)
+
+  def firstBound := slift1(last(time(value.data), trigger.data), Some)
+  def secondBound := slift3(
+    last(value.defined, trigger.data), time(trigger.data), last(time(value.defined), trigger.data),
+    (wasDefined: Bool, now: Int, gapEnd: Int) => if !wasDefined then Some(now) else Some(gapEnd)
+  )
+
+  def cond := slift1(result.data, isNone)
+  def thenBranch := slift1(IntervalSignal(firstBound, secondBound), Some)
+  def elseBranch := slift1(IntervalSignal(result.data, result.data), Some)
+  def _data := slift3(cond, thenBranch, elseBranch,
+    (c: Bool, t: Option[Interval], e: Option[Interval]) => if c then t else e)
+
+  EventsA(_data, result.defined)
+}
+
+def lift1A[A,B](a: EventsA[A], f: (ValueA[A]) => ValueA[B]) := {
+  def dataTicks := const((), a.data)
+  def definedTicks := const((), a.defined)
+  def extraTicks := delay(const(1, dataTicks), dataTicks)
+  def ticks := merge3(dataTicks, definedTicks, extraTicks)
+  def aa := merge(Some(a.data), const(None[Option[A]], filter(!a.defined, ticks)))
+  def rr := lift1(aa, f)
+  def _defined := pure(merge(filter(isNone(rr), const(false, rr)), const(true, ticks)))
+  def _data := filter(isSome(rr), getSome(rr))
+
+  EventsA(_data, _defined)
+}
+
+def liftA[A,B,C](a: EventsA[A], b: EventsA[B], f: (ValueA[A], ValueA[B]) => ValueA[C]) := {
+  def dataTicks := merge(const((), a.data), const((), b.data))
+  def definedTicks := merge(const((), a.defined), const((), b.defined))
+  def extraTicks := delay(const(1, dataTicks), dataTicks)
+  def ticks := merge3(dataTicks, definedTicks, extraTicks)
+  def aa := merge(Some(a.data), const(None[Option[A]], filter(!a.defined, ticks)))
+  def bb := merge(Some(b.data), const(None[Option[B]], filter(!b.defined, ticks)))
+  def rr := lift(aa, bb, f)
+  def _defined := pure(merge(filter(isNone(rr), const(false, rr)), const(true, ticks)))
+  def _data := filter(isSome(rr), getSome(rr))
+
+  EventsA(_data, _defined)
+}
+
+def lift3A[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (ValueA[A], ValueA[B], ValueA[C]) => ValueA[D]) := {
+  def dataTicks := merge3(const((), a.data), const((), b.data), const((), c.data))
+  def definedTicks := merge3(const((), a.defined), const((), b.defined), const((), c.defined))
+  def extraTicks := delay(const(1, dataTicks), dataTicks)
+  def ticks := merge3(dataTicks, definedTicks, extraTicks)
+  def aa := merge(Some(a.data), const(None[Option[A]], filter(!a.defined, ticks)))
+  def bb := merge(Some(b.data), const(None[Option[B]], filter(!b.defined, ticks)))
+  def cc := merge(Some(c.data), const(None[Option[C]], filter(!c.defined, ticks)))
+  def rr := lift3(aa, bb, cc, f)
+  def _defined := pure(merge(filter(isNone(rr), const(false, rr)), const(true, ticks)))
+  def _data := filter(isSome(rr), getSome(rr))
+
+  EventsA(_data, _defined)
+}
+
+def liftTot1A[A,B](a: EventsA[A], f: (Option[A]) => Option[B]) := lift1A(a, total1A(f))
+def liftTot1AT[A,B](a: EventsA[A], f: (A) => B) := lift1A(a, total1AT(f))
+def liftTotA[A,B,C](a: EventsA[A], b: EventsA[B], f: (Option[A], Option[B]) => Option[C]) :=
+  liftA(a, b, totalA(f))
+def liftTotAT[A,B,C](a: EventsA[A], b: EventsA[B], f: (A, B) => C) :=
+  liftA(a, b, totalAT(f))
+def liftTot3A[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (Option[A], Option[B], Option[C]) => Option[D]) :=
+  lift3A(a, b, c, total3A(f))
+def liftTot3AT[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (A, B, C) => D) :=
+  lift3A(a, b, c, total3AT(f))
+
+def mergeA[A](a: EventsA[A], b: EventsA[A]) := {
+  def f(a: ValueA[A], b: ValueA[A]) :=
+    if isBottom(a) then b else a
+  liftA(a, b, f)
+}
+
+def unifyA[T](t: EventsA[T]) := slift1A(t, (a: Option[T]) => Some(()))
+
+def mergeUnitA[A,B](a: EventsA[A], b: EventsA[B]) :=
+  mergeA(unifyA(a), unifyA(b))
+
+def total1A[A,B](f: (Option[A]) => Option[B]) :=
+  (a: ValueA[A]) =>
+    if isUnknown(a) then Unknown[B]
+    else if isBottom(a) then Bottom[B]
+    else Some(Some(f(getSome(getSome(a)))))
+
+def total1AT[A,B](f: (A) => B) :=
+  (a: ValueA[A]) =>
+    if isUnknown(a) then Unknown[B]
+    else if isBottom(a) then Bottom[B]
+    else if isTop(a) then Top[B]
+    else Concrete(f(getConcrete(a)))
+
+def totalA[A,B,C](f: (Option[A], Option[B]) => Option[C]) :=
+  (a: ValueA[A], b: ValueA[B]) =>
+    if isUnknown(a) || isUnknown(b) then Unknown[C]
+    else if isBottom(a) || isBottom(b) then Bottom[C]
+    else Some(Some(f(getSome(getSome(a)), getSome(getSome(b)))))
+
+def totalAT[A,B,C](f: (A,B) => C) :=
+  (a: ValueA[A], b: ValueA[B]) =>
+    if isUnknown(a) || isUnknown(b) then Unknown[C]
+    else if isBottom(a) || isBottom(b) then Bottom[C]
+    else if isTop(a) || isTop(b) then Top[C]
+    else Concrete(f(getConcrete(a), getConcrete(b)))
+
+def total3A[A,B,C,D](f: (Option[A], Option[B], Option[C]) => Option[D]) :=
+  (a: ValueA[A], b: ValueA[B], c: ValueA[C]) =>
+    if isUnknown(a) || isUnknown(b) || isUnknown(c) then Unknown[D]
+    else if isBottom(a) || isBottom(b) || isBottom(c) then Bottom[D]
+    else Some(Some(f(getSome(getSome(a)), getSome(getSome(b)), getSome(getSome(c)))))
+
+def total3AT[A,B,C,D](f: (A,B,C) => D) :=
+  (a: ValueA[A], b: ValueA[B], c: ValueA[C]) =>
+    if isUnknown(a) || isUnknown(b) || isUnknown(c) then Unknown[D]
+    else if isBottom(a) || isBottom(b) || isBottom(c) then Bottom[D]
+    else if isTop(a) || isTop(b) || isTop(c) then Top[D]
+    else Concrete(f(getConcrete(a), getConcrete(b), getConcrete(c)))
+
+def slift1A[A,B](a: EventsA[A], f: (Option[A]) => Option[B]): EventsA[B] :=
+  liftTot1A(a, f)
+
+def slift1AT[A,B](a: EventsA[A], f: (A) => B): EventsA[B] :=
+  liftTot1AT(a, f)
+
+def sliftA[A,B,C](a: EventsA[A], b: EventsA[B], f: (Option[A], Option[B]) => Option[C]): EventsA[C] := {
+  def aa := mergeA(a, lastA(a, b))
+  def bb := mergeA(b, lastA(b, a))
+  liftA(aa, bb, totalA(f))
+}
+
+def sliftAT[A,B,C](a: EventsA[A], b: EventsA[B], f: (A, B) => C): EventsA[C] := {
+  def aa := mergeA(a, lastA(a, b))
+  def bb := mergeA(b, lastA(b, a))
+  liftA(aa, bb, totalAT(f))
+}
+
+def slift3A[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (Option[A], Option[B], Option[C]) => Option[D]): EventsA[D] := {
+  def aa := mergeA(a, lastA(a, mergeUnitA(b, c)))
+  def bb := mergeA(b, lastA(b, mergeUnitA(a, c)))
+  def cc := mergeA(c, lastA(c, mergeUnitA(a, b)))
+  lift3A(aa, bb, cc, total3A(f))
+}
+
+def slift3AT[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (A,B,C) => D): EventsA[D] := {
+  def aa := mergeA(a, lastA(a, mergeUnitA(b, c)))
+  def bb := mergeA(b, lastA(b, mergeUnitA(a, c)))
+  def cc := mergeA(c, lastA(c, mergeUnitA(a, b)))
+  lift3A(aa, bb, cc, total3AT(f))
+}
+
+def sliftTimeAI[A,B,C](a: EventsA[A], b: EventsA[B], f: (Option[Interval], Option[Interval]) => Option[C]): EventsA[C] := {
+  def aa := mergeA(timeAI(a), lastTimeAI(a, b))
+  def bb := mergeA(timeAI(b), lastTimeAI(b, a))
+  liftA(aa, bb, totalA(f))
+}
+
+def sliftTime3AI[A,B,C,D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (Option[Interval], Option[Interval], Option[Interval]) => Option[D]): EventsA[D] := {
+  def aa := mergeA(timeAI(a), lastTimeAI(a, mergeUnitA(b, c)))
+  def bb := mergeA(timeAI(b), lastTimeAI(b, mergeUnitA(a, c)))
+  def cc := mergeA(timeAI(c), lastTimeAI(c, mergeUnitA(a, b)))
+  lift3A(aa, bb, cc, total3A(f))
+}
+
+def constA[A,C](c: C, a: EventsA[A]) := {
+  def data := const(Some(c), a.data)
+  EventsA(data, a.defined)
+}
+
+def filterA[T](condition: EventsA[Bool], events: EventsA[T]) := {
+  def cc := mergeA(condition, lastA(condition, events))
+  liftA(events, cc, (e: ValueA[T], c: ValueA[Bool]) =>
+    if isConcrete(c) && !getConcrete(c) then Bottom[T]
+    else if isUnknown(e) then Unknown[T]
+    else if isBottom(e) then Bottom[T]
+    else if isUnknown(c) then Unknown[T]
+    else if isBottom(c) then Bottom[T]
+    else if isTop(c) then Unknown[T]
+    else e
+  )
+}
+
+def firstA[A,B](values: EventsA[A], trigger: EventsA[B]) :=
+  sliftA(values, trigger, (a: Option[A], b: Option[B]) => a)
+
+def extractInterval(a: Option[Interval]) :=
+  if isNone(a) then Interval(None[Int], None[Int]) else getSome(a)
+
+def and(a: Bool, b: Bool) := a && b
+def or(a: Bool, b: Bool) := a || b
+def not(a: Bool) := !a
+
+def add(a: Int, b: Int) := a + b
+def sub(a: Int, b: Int) := a - b
+def mul(a: Int, b: Int) := a * b
+def div(a: Int, b: Int) := a / b
+def eq(a: Int, b: Int) := a == b
+def gt(a: Int, b: Int) := a > b
+def ge(a: Int, b: Int) := eq(a, b) || gt(a, b)
+def lt(a: Int, b: Int) := !ge(a, b)
+def le(a: Int, b: Int) := !gt(a, b)
+
+def addI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  def _min := if isNone(xx.min) || isNone(yy.min) then None[Int] else Some(getSome(xx.min) + getSome(yy.min))
+  def _max := if isNone(xx.max) || isNone(yy.max) then None[Int] else Some(getSome(xx.max) + getSome(yy.max))
+  Some(Interval(_min, _max))
+}
+
+def subI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  def _min := if isNone(xx.min) || isNone(yy.max) then None[Int] else Some(getSome(xx.min) - getSome(yy.max))
+  def _max := if isNone(xx.max) || isNone(yy.min) then None[Int] else Some(getSome(xx.max) - getSome(yy.min))
+  Some(Interval(_min, _max))
+}
+
+def collectMin(a: Option[Int], b: Option[Int]) :=
+  if isNone(a) then b else if isNone(b) then a else Some(min(getSome(a), getSome(b)))
+def collectMax(a: Option[Int], b: Option[Int]) :=
+  if isNone(a) then b else if isNone(b) then a else Some(max(getSome(a), getSome(b)))
+def collectMin4(a: Option[Int], b: Option[Int], c: Option[Int], d: Option[Int]) :=
+  collectMin(collectMin(a, b), collectMin(c, d))
+def collectMax4(a: Option[Int], b: Option[Int], c: Option[Int], d: Option[Int]) :=
+  collectMax(collectMax(a, b), collectMax(c, d))
+
+def negI(x: Interval) := isNone(x.min) || getSome(x.min) < 0
+
+def posI(x: Interval) := isNone(x.max) || getSome(x.max) > 0
+
+def containsI(x: Interval, val: Int) :=
+  (isNone(x.min) || getSome(x.min) <= val) &&
+  (isNone(x.max) || getSome(x.max) >= val)
+
+def mulI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  def xPos := posI(xx)
+  def xNeg := negI(xx)
+  def yPos := posI(yy)
+  def yNeg := negI(yy)
+  def xNegInf := isNone(xx.min)
+  def xPosInf := isNone(xx.max)
+  def yNegInf := isNone(yy.min)
+  def yPosInf := isNone(yy.max)
+  def mul1 := total(mul)(xx.min, yy.min)
+  def mul2 := total(mul)(xx.min, yy.max)
+  def mul3 := total(mul)(xx.max, yy.min)
+  def mul4 := total(mul)(xx.max, yy.max)
+  def _min :=
+    if xNegInf && yPos || yNegInf && xPos || xPosInf && yNeg || yPosInf && xNeg
+    then None[Int]
+    else collectMin4(mul1, mul2, mul3, mul4)
+  def _max :=
+    if xNegInf && yNeg || yNegInf && xNeg || xPosInf && yPos || yPosInf && xPos
+    then None[Int]
+    else collectMax4(mul1, mul2, mul3, mul4)
+  Some(Interval(_min, _max))
+}
+
+def divI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  def xPos := posI(xx)
+  def xNeg := negI(xx)
+  def yPos := posI(yy)
+  def yNeg := negI(yy)
+  def xNegInf := isNone(xx.min)
+  def xPosInf := isNone(xx.max)
+  def yNegInf := isNone(yy.min)
+  def yPosInf := isNone(yy.max)
+  def xZero := containsI(xx, 0)
+  def yZero := containsI(yy, 0)
+
+
+  def div1 := if yNegInf then Some(0) else total(div)(xx.min, yy.min)
+  def div2 := if yPosInf then Some(0) else total(div)(xx.min, yy.max)
+  def div3 := total(div)(xx.max, yy.min)
+  def div4 := total(div)(xx.max, yy.max)
+
+  def _min :=
+    if xNegInf && yPos || xPosInf && yNeg || yZero && yNeg && xPos || yZero && yPos && xNeg
+    then None[Int]
+    else collectMin4(div1, div2, div3, div4)
+  def _max :=
+    if xNegInf && yNeg || xPosInf && yPos || yZero && yPos && xPos || yZero && yNeg && xNeg
+    then None[Int]
+    else collectMax4(div1, div2, div3, div4)
+  Some(Interval(_min, _max))
+}
+
+def eqI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  if isSome(xx.min) && isSome(yy.max) && isSome(xx.max) && isSome(yy.min)
+       && getSome(xx.min) == getSome(yy.max) && getSome(xx.max) == getSome(yy.min)
+    then Some(true)
+    else if isSome(xx.min) && isSome(yy.max) && getSome(xx.min) > getSome(yy.max)
+            || isSome(xx.max) && isSome(yy.min) && getSome(xx.max) < getSome(yy.min) then Some(false)
+    else None[Bool]
+}
+
+def gtI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  if isSome(xx.min) && isSome(yy.max) && getSome(xx.min) > getSome(yy.max) then Some(true)
+    else if isSome(xx.max) && isSome(yy.min) && getSome(xx.max) <= getSome(yy.min) then Some(false)
+    else None[Bool]
+}
+
+def geI(x: Option[Interval], y: Option[Interval]) := {
+  def xx := extractInterval(x)
+  def yy := extractInterval(y)
+  if isSome(xx.min) && isSome(yy.max) && getSome(xx.min) >= getSome(yy.max) then Some(true)
+    else if isSome(xx.max) && isSome(yy.min) && getSome(xx.max) < getSome(yy.min) then Some(false)
+    else None[Bool]
+}
+
+def totalNot := total1(not)
+def ltI(x: Option[Interval], y: Option[Interval]) := totalNot(geI(x, y))
+def leI(x: Option[Interval], y: Option[Interval]) := totalNot(gtI(x, y))
+
+def minI(a: Int, i: Option[Interval]) := {
+  def ii := extractInterval(i)
+  def _min := if isNone(ii.min) then None[Int] else Some(min(a, getSome(ii.min)))
+  def _max := if isNone(ii.max) then Some(a) else Some(min(a, getSome(ii.max)))
+  Some(Interval(_min, _max))
+}
+ 
+def maxI(a: Int, i: Option[Interval]) := {
+  def ii := extractInterval(i)
+  def _min := if isNone(ii.min) then Some(a) else Some(max(a, getSome(ii.min)))
+  def _max := if isNone(ii.max) then None[Int] else Some(max(a, getSome(ii.max)))
+  Some(Interval(_min, _max))
+} 
+
+def limit(a: Int, b: Int, x: Int) := max(a, min(b, x))
+def limitI(a: Int, b: Int, x: Option[Interval]) := maxI(a, minI(b, x))
+
+def delayA[A](delays: EventsA[Int], resets: EventsA[A]): EventsA[Unit] := {
+  def firstResetAfterResetGap := filter(
+    rising(resets.defined) &&
+    merge(prev(time(resets.data)), 0) < time(resets.defined),
+    resets.data)
+  def definedOfResets := 
+    merge(
+      const(true, after(firstResetAfterResetGap)),
+      filter(!resets.defined || time(resets.defined) == 0, resets.defined))
+
+  def delaysData := filter(isSome(delays.data), getSome(delays.data))
+  def originalData := slift1(delay(delaysData, resets.data), Some)
+  def _data := filter(definedOfResets, originalData)
+
+  def topGapStarts := 
+    filter(isNone(delays.data), const(false, delays.data))
+  def topGaps := merge3(
+    topGapStarts,
+    const(true, delay(const(1, topGapStarts), topGapStarts)),
+    true)
+  def delaysDefined := intersection(delays.defined, topGaps)
+
+  def afterResets := after(resets.data)
+  def afterFirstResetAfterDelayGap := filter(
+    last(rising(delaysDefined), afterResets) &&
+    merge(prev(time(resets.data)), 0) < last(time(delaysDefined), afterResets),
+    afterResets)
+
+  def afterOutput := after(_data)
+  def gapStartAfterOutput := const(false, filter(last(!delaysDefined, afterOutput), afterOutput))
+  def afterReset := after(resets.data)
+  def gapStartAfterReset := const(false, filter(last(!delaysDefined, afterReset), afterReset))
+  def delaysGapStart := merge(gapStartAfterReset, gapStartAfterOutput)
+  def definedOfDelays := merge3(delaysGapStart, const(true, afterFirstResetAfterDelayGap), true)
+
+  def _defined := intersection(definedOfResets, definedOfDelays)
+
+  EventsA(_data, _defined)
+}
+
+
+def unify[T](t: Events[T]) := const((), t)
+
+def mergeUnit[A,B](a: Events[A], b: Events[B]) :=
+  merge(unify(a), unify(b))
+
+liftable def isSome[T](x: Option[T]) := !isNone(x)
+
+liftable def getSomeDefault[T](x: Option[T], d: T) :=
+  if isSome(x) then getSome(x) else d
+
+def merge3[A](a: Events[A], b: Events[A], c: Events[A]) :=
+  merge(merge(a, b), c)
+def merge4[A](a: Events[A], b: Events[A], c: Events[A], d: Events[A]) :=
+  merge(merge(a, b), merge(c, d))
+def merge5[A](a: Events[A], b: Events[A], c: Events[A], d: Events[A], e: Events[A]) :=
+  merge(merge(merge(a, b), merge(c, d)), e)
+def merge6[A](a: Events[A], b: Events[A], c: Events[A], d: Events[A], e: Events[A], f: Events[A]) :=
+  merge(merge(merge(a, b), merge(c, d)), merge(e, f))
+
+def lift1[A,B](a: Events[A], f: (Option[A]) => Option[B]) :=
+  lift(a, nil[Unit], (a: Option[A], b: Option[Unit]) => f(a))
+
+def total1[A,B](f: (A) => B) := (a: Option[A]) =>
+  if isNone(a)
+  then None[B]
+  else Some(f(getSome(a)))
+
+def liftTot1[A,B](a: Events[A], f: (A) => B) := lift1(a, total1(f))
+
+def total[A,B,C](f: (A,B) => C) := (a: Option[A], b: Option[B]) =>
+  if isNone(a) || isNone(b)
+  then None[C]
+  else Some(f(getSome(a), getSome(b)))
+
+def liftTot[A,B,C](a: Events[A], b: Events[B], f: (A,B) => C) := lift(a, b, total(f))
+
+def total3[A,B,C,D](f: (A,B,C) => D) := (a: Option[A], b: Option[B], c: Option[C]) =>
+  if isNone(a) || isNone(b) || isNone(c)
+  then None[D]
+  else Some(f(getSome(a), getSome(b), getSome(c)))
+
+def liftTot3[A,B,C,D](a: Events[A], b: Events[B], c: Events[C], f: (A,B,C) => D) := lift3(a, b, c, total3(f))
+
+def slift1[A,B](a: Events[A], f: (A) => B): Events[B] :=
+  liftTot1(a, f)
+
+def slift[A,B,C](a: Events[A], b: Events[B], f: (A,B) => C): Events[C] := {
+  def aa := merge(a, last(a, b))
+  def bb := merge(b, last(b, a))
+  lift(aa, bb, total(f))
+}
+
+def slift3[A,B,C,D](a: Events[A], b: Events[B], c: Events[C], f: (A,B,C) => D): Events[D] := {
+  def aa := merge(a, last(a, mergeUnit(b,c)))
+  def bb := merge(b, last(b, mergeUnit(a,c)))
+  def cc := merge(c, last(c, mergeUnit(a,b)))
+  lift3(aa, bb, cc, total3(f))
+}
+
+def filter[T](condition: Events[Bool], events: Events[T]): Events[T] := {
+  def cc := merge(condition, last(condition, events))
+  lift(events, cc, (e: Option[T], c: Option[Bool]) =>
+    if isSome(c) && getSome(c) then e else None[T]
+  )
+}
+
+def rising(x: Events[Bool]) := x && !prev(x)
+def falling(x: Events[Bool]) := !x && prev(x)
+def prev[A](x: Events[A]) := last(x, x)
+def after[A](events: Events[A]) := last(events, delay(const(1, events), events))

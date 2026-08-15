@@ -1,0 +1,14 @@
+include "../mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Combine-harness variant of specs/always_before_r.tessla.
+in p: Events[Bool]
+in r: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+
+def verdict = merge(on(resetTrue, true), !(r && once0f(10, !p)))
+
+out verdict

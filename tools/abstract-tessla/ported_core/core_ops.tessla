@@ -1,0 +1,47 @@
+# Abstract counterparts of the TeSSLa Core stream operators, used by the generated
+# abstract specifications (scripts/abstractify_core.py).
+
+include "../ported/library.tessla"
+
+def initializeA[T](value: T): EventsA[T] := sigAT(value)
+
+def nilA[T]: EventsA[T] := EventsA(nil[Option[T]], sig(true))
+
+def defaultA[T](stream: EventsA[T], value: T): EventsA[T] :=
+  mergeA(stream, sigAT(value))
+
+# `value` stays lazy: the core form of fold/resetCount recurses through `last`, and
+# EventsA[D] is a record type, which does not get `lazy` inferred automatically.
+def lastCoreA[D, E](value: lazy EventsA[D], trigger: EventsA[E]) := lastA(value, trigger)
+
+def mergeCoreA[T](a: EventsA[T], b: EventsA[T]) := mergeA(a, b)
+
+def timeCoreA[T](stream: EventsA[T]) := timeA(stream)
+
+def delayCoreA[T](delays: EventsA[Int], resets: EventsA[T]) := delayA(delays, resets)
+
+# NOT `liftTotA`: in core `lift`, `None` means "no event here", while in
+# `EventsA.data` `None` means Top. Feeding a Top through `totalA` would be read as
+# "no event", so the Top case is answered Unknown rather than guessed.
+def coreOptionOf[A](a: ValueA[A]): Option[A] :=
+  if isBottom(a) then None[A] else Some(getConcrete(a))
+
+def valueAOf[C](r: Option[C]): ValueA[C] :=
+  if isNone(r) then Bottom[C] else Concrete(getSome(r))
+
+def coreLiftFn[A, B, C](f: (Option[A], Option[B]) => Option[C]) :=
+  (a: ValueA[A], b: ValueA[B]) =>
+    if isUnknown(a) || isUnknown(b) then Unknown[C]
+    else if isTop(a) || isTop(b) then Unknown[C]
+    else if isBottom(a) && isBottom(b) then Bottom[C]
+    else valueAOf(f(coreOptionOf(a), coreOptionOf(b)))
+
+def liftCoreA[T, U, V](a: EventsA[T], b: EventsA[U], f: (Option[T], Option[U]) => Option[V]) :=
+  liftA(a, b, coreLiftFn(f))
+
+def slift1CoreA[A, B](a: EventsA[A], f: (A) => B) := slift1AT(a, f)
+
+def slift2CoreA[A, B, C](a: EventsA[A], b: EventsA[B], f: (A, B) => C) := sliftAT(a, b, f)
+
+def slift3CoreA[A, B, C, D](a: EventsA[A], b: EventsA[B], c: EventsA[C], f: (A, B, C) => D) :=
+  slift3AT(a, b, c, f)

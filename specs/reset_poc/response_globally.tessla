@@ -1,0 +1,23 @@
+include "../mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Combine-harness variant of specs/response_globally.tessla.
+in p: Events[Bool]
+in s: Events[Bool]
+in reset: Events[Bool]
+
+def resetTrue = filter(reset, reset)
+def pTrue     = filter(p, p)
+
+def pMature   = delay(const(3, pTrue), merge(pTrue, resetTrue))
+def pExpire   = delay(const(10 - 3 + 1, pMature), merge(pMature, unitIf(resetTrue)))
+def pInWindow = merge4(on(resetTrue, false), on(pMature, true),
+                            on(pExpire, false), false)
+
+def c1 = !s || pInWindow
+def c2 = !sinceInfinityFR(10, !s, p, unitIf(resetTrue))
+
+def verdict = merge(on(resetTrue, true), c1 && c2)
+
+out verdict

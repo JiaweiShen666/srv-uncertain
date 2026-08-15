@@ -1,0 +1,37 @@
+import LTL
+
+-- Bounded absence before R: `[] ( R -> [][0,u] ~P )`. Standard library only. Three rules make
+-- a gap cost exactly the instants it can change:
+--   1. no timer: decide `[][0,u] ~P` by timestamp comparison (`now - lastTrueP > u`), not
+--      `once0f`'s `delay`, which invents events and spreads unknown over its whole window.
+--   2. tick on the whole trigger: fire at every `R` event, so the verdict's data can never
+--      lag its definedness (a filtered trigger would be unsound).
+--   3. absorbing case first: a separate `const(true, rFalse)` merge branch, placed first, so
+--      the left-biased merge reaches a known event before any unknown one (the lifted `&&`
+--      is strict and would map Top to Top).
+in p: Events[Bool]
+in r: Events[Bool]
+
+def pTrue  = filter(p, p)                       -- the instants P is true
+def lastPT = default(time(pTrue), -1000)        -- timestamp of the last true P
+
+def rTrue  = filter(r, r)                       -- the obligation falls due
+def rFalse = filter(!r, !r)                     -- ... and here it does not
+
+def atRT      = time(rTrue)
+-- `last(value, trigger)` narrows the tick set: everything feeding the verdict ticks at `rTrue`
+-- alone, so a gap on `p` is unknown only where `R` is true. Price: `last` samples strictly
+-- before the instant, so the window is half-open at its right end; both repairs (`on`, or a
+-- `filter(r && p)` branch) widen the tick set to every `p` event (excess 0 -> 87).
+def lastPTatR = default(last(lastPT, rTrue), -1000)
+
+-- The obligation: where R holds, the last true P must be more than u time units old.
+
+def viol = atRT - lastPTatR <= 10
+
+def verdict = merge3(const(true, rFalse), !viol, true)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok

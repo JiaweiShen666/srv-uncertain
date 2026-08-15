@@ -1,0 +1,21 @@
+include "mitl_fix.tessla"
+import MITL
+import LTL
+
+-- Bounded recurrence between Q and R.
+in p: Events[Bool]
+in q: Events[Bool]
+in r: Events[Bool]
+
+def qTrue  = filter(q, q)
+def lastQT = default(time(qTrue), -1)
+def qSeen  = lastQT >= 0
+
+def A = once0f(__UBOUND__, p || q)
+
+def verdict = !(r && !q && qSeen) || since(A, q)
+
+def ok = !once(!verdict)
+
+out verdict
+out ok
